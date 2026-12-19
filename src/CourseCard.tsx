@@ -4,7 +4,7 @@ import { PrerequisiteHints } from './PrerequisiteHints';
 import type { PrerequisiteHint } from './prerequisites';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Draggable } from '@hello-pangea/dnd';
-import { AlertCircle, Maximize2, Plus, StickyNote, X, Zap } from 'lucide-react';
+import { AlertCircle, GripVertical, Maximize2, Plus, StickyNote, X, Zap } from 'lucide-react';
 import { getModuleDiscrepancy, isDisputedModule } from './coveragePolicy';
 import { parseOffering, primaryMismatchMessage } from './offering';
 import { isStaleWatch } from './coveragePolicy';
@@ -77,7 +77,7 @@ function CourseCardInner({
   // identical to the old per-render snapshot: narrow width (<=720px, matching
   // `@media (max-width: 720px)`) or a coarse pointer. Reactive so widening past
   // 720px re-enables drag handles instead of leaving touch-mode UI stuck. On
-  // narrow screens or coarse pointers the whole card is not a drag handle (that
+  // narrow screens or coarse pointers the drag handle is disabled (dragging
   // fights scroll). Quick-add and the Move-to select stay the primary ways to
   // place courses.
   const [narrowWidth, setNarrowWidth] = useState<boolean>(
@@ -164,7 +164,6 @@ function CourseCardInner({
         <div
           ref={provided.innerRef}
           {...provided.draggableProps}
-          {...provided.dragHandleProps}
           className="course-card"
           style={{
             ...provided.draggableProps.style,
@@ -172,7 +171,6 @@ function CourseCardInner({
             padding: '12px 14px',
             position: 'relative',
             background: snapshot.isDragging ? 'var(--glass-dragging-bg)' : undefined,
-            cursor: touchMode ? 'default' : snapshot.isDragging ? 'grabbing' : 'grab',
             boxShadow: snapshot.isDragging ? '0 12px 32px -8px var(--glass-shadow)' : undefined,
           }}
         >
@@ -274,6 +272,16 @@ function CourseCardInner({
             <span className="num" style={{ fontSize: 10.5, color: 'var(--text-muted)', flexShrink: 0 }}>
               {course.cp} CP
             </span>
+            {provided.dragHandleProps && (
+              <div
+                {...provided.dragHandleProps}
+                className="course-card__drag-handle"
+                aria-label={`Drag ${courseFullLabel(course)}`}
+                style={{ cursor: snapshot.isDragging ? 'grabbing' : 'grab' }}
+              >
+                <GripVertical size={15} aria-hidden="true" />
+              </div>
+            )}
           </div>
           <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, paddingRight: 26 }}>
             <h4 style={{ margin: 0, fontSize: 13.5, lineHeight: 1.35, fontWeight: 600 }}>

@@ -530,6 +530,21 @@ h1, h2, h3, h4, h5, h6 {
   border-color: var(--border-strong);
   box-shadow: 0 3px 12px -6px var(--glass-shadow);
 }
+.course-card__drag-handle {
+  display: inline-grid;
+  place-items: center;
+  align-self: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  margin-left: auto;
+  color: var(--text-muted);
+  border-radius: 4px;
+}
+.course-card__drag-handle:hover {
+  color: var(--accent-primary);
+  background: var(--glass-hover-bg);
+}
 .course-card__code:hover,
 .course-card__code:focus-visible {
   color: var(--accent-primary) !important;
