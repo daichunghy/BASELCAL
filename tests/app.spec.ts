@@ -316,42 +316,74 @@ test.describe('BASELCAL App Main Functionality', () => {
     await expect(toast).not.toContainText('date ranges from catalog');
   });
 
-  test('Import UniCal replaces Sem 1 and hides courses before first meeting', async ({ page }) => {
-    await clearPlanStorage(page);
-    await page.goto('/');
-    await page.getByRole('button', { name: 'Import UniCal calendar link' }).click();
-    await expect(page.getByRole('heading', { name: 'Import UniCal link' })).toBeVisible();
-    await expect(page.getByText('How to get your link')).toBeVisible();
-    const url =
-      'https://unical.unibas.ch/calendar?e=00302796%2C00302775%2C00301992%2C00302622%2C00301984%2C00301990%2C00302761%2C00302113%2C00303302';
-    await page.getByLabel('UniCal URL').fill(url);
-    await page.getByRole('button', { name: 'Preview match' }).click();
-    await expect(page.getByText(/9 courses matched/i)).toBeVisible({ timeout: 30000 });
-    await page.getByRole('button', { name: 'Replace Sem 1' }).click();
-    // Custom confirm dialog (replaced the native confirm in Phase 4).
-    await page
-      .getByRole('dialog', { name: /Replace Sem 1 with .* UniCal course/ })
-      .getByRole('button', { name: 'Replace Sem 1' })
-      .click();
-    await expect(page.getByRole('heading', { name: 'Weekly Timetable Preview' })).toBeVisible();
-    // Pin the week explicitly to the S1 semester-start Monday (2026-09-14).
-    // Fixture-stable: the imported UniCal events are Sept 2026 fixtures and
-    // Applied Programming starts 21.09, so week 2026-09-14 always hides it —
-    // unlike the default week, which follows today's date via
-    // defaultTimetableWeek and therefore drifts.
-    const weekInput = page.getByLabel('Timetable week date');
-    await weekInput.fill('2026-09-14');
-    const offWeekBanner = page.getByText(/Not meeting in week of/i);
-    await expect(offWeekBanner).toBeVisible();
-    // Dynamic: the banner week text must track the pinned input week.
-    const pinnedWeek = await weekInput.inputValue();
-    await expect(offWeekBanner).toContainText(pinnedWeek);
-    await expect(page.getByText(/Applied Programming Projects \(64323\)/i)).toBeVisible();
-    await weekInput.fill('2026-09-21');
-    await expect(page.getByText(/Not meeting in week of 2026-09-14/i)).toHaveCount(0);
-    // Now visible as a Mon 14:15 grid/agenda session
-    await expect(page.getByText('Applied Programming Projects', { exact: true }).first()).toBeVisible();
-  });
+  const timetableEventIds = [
+    '302796', '302775', '301992', '302622', '301984', '301990', '302761', '302113', '303302',
+  ];
+  for (const { scenario, events, summary, firstMeeting, weekBefore } of [
+    {
+      scenario: 'resolved dates',
+      // The catalog already says Sept 21. A different first meeting makes it
+      // impossible for this case to pass with only the catalog schedule.
+      events: [{
+        vvId: '303302',
+        schedule: [{ day: 'Monday', time: '14:15 - 16:00', room: '', from: '2026-10-05', until: '2026-12-14' }],
+      }],
+      summary: '1 course updated from UniCal; 8 use catalog times',
+      firstMeeting: '2026-10-05',
+      weekBefore: '2026-09-21',
+    },
+    {
+      scenario: 'catalog fallback',
+      events: [],
+      summary: 'using catalog times (live date enrich unavailable)',
+      firstMeeting: '2026-09-21',
+      weekBefore: '2026-09-14',
+    },
+  ]) {
+    test(`Import UniCal replaces Sem 1 and hides courses before first meeting (${scenario})`, async ({ page }) => {
+      const submittedIds: string[][] = [];
+      await page.route('**/api/unical-resolve', async (route) => {
+        const request = route.request();
+        expect(request.method()).toBe('POST');
+        submittedIds.push(request.postDataJSON().eventIds.map((id: string) => id.replace(/^0+/, '')));
+        await route.fulfill({ json: { ok: true, events } });
+      });
+      await clearPlanStorage(page);
+      await page.goto('/');
+      await page.getByRole('button', { name: 'Import UniCal calendar link' }).click();
+      const importDialog = page.getByRole('dialog', { name: 'Import UniCal link' });
+      await expect(importDialog.getByText('How to get your link')).toBeVisible();
+      const url = new URL('https://unical.unibas.ch/calendar');
+      url.searchParams.set('e', timetableEventIds.map((id) => id.padStart(8, '0')).join(','));
+      await importDialog.getByLabel('UniCal URL').fill(url.href);
+      await importDialog.getByRole('button', { name: 'Preview match' }).click();
+      await expect(importDialog.getByText(/9 courses matched/i)).toBeVisible();
+      await expect(importDialog.getByText(summary)).toBeVisible();
+      expect(submittedIds).toEqual([timetableEventIds]);
+
+      await importDialog.getByRole('button', { name: 'Replace Sem 1' }).click();
+      await page
+        .getByRole('dialog', { name: /Replace Sem 1 with .* UniCal course/ })
+        .getByRole('button', { name: 'Replace Sem 1' })
+        .click();
+      await expect(page.getByRole('heading', { name: 'Weekly Timetable Preview' })).toBeVisible();
+      const weekInput = page.getByLabel('Timetable week date');
+      const gridSession = page.locator('.timetable-grid .tt-session').filter({
+        has: page.getByText('Applied Programming Projects', { exact: true }),
+      });
+      await weekInput.fill(weekBefore);
+      const offWeekBanner = page.getByText(`Not meeting in week of ${weekBefore}`);
+      await expect(offWeekBanner).toBeVisible();
+      await expect(page.getByText(/Applied Programming Projects \(64323\)/i)).toBeVisible();
+      await expect(gridSession).toHaveCount(0);
+
+      await weekInput.fill(firstMeeting);
+      await expect(offWeekBanner).toHaveCount(0);
+      await expect(gridSession).toHaveCount(1);
+      await expect(gridSession).toBeVisible();
+      await expect(gridSession).toContainText('14:15 - 16:00');
+    });
+  }
 
   test('exports selected cross-list allocations in plan JSON v1', async ({ page }) => {
     await loadExampleOutline(page);
